@@ -1,0 +1,233 @@
+package dev.muse.vivohealth;
+
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Bundle;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.TimeZone;
+import java.util.UUID;
+
+/**
+ * Reads vivo健康's local private providers, read-only, by column name.
+ * Missing permission/provider/data produces an explicit status and null
+ * values — never a cached or fabricated number.
+ */
+final class HealthReader {
+    static final String PERMISSION = "com.vivo.health.widget.permission";
+    private static final Uri SLEEP_URI = Uri.parse("content://com.vivo.health.provider/sleep");
+    private static final Uri CARE_URI = Uri.parse("content://com.vivo.health.provider.care/healthCare");
+    private static final Uri STEP_URI = Uri.parse("content://com.vivo.assistant.step.provider");
+
+    private final Context context;
+
+    HealthReader(Context context) {
+        this.context = context.getApplicationContext();
+    }
+
+    /** GRANTED / NOT_GRANTED / UNSUPPORTED / ERROR */
+    String capability() {
+        try {
+            boolean providers = context.getPackageManager()
+                    .resolveContentProvider("com.vivo.health.provider", 0) != null
+                    && context.getPackageManager()
+                    .resolveContentProvider("com.vivo.health.provider.care", 0) != null;
+            if (!providers) return "UNSUPPORTED";
+            boolean granted = context.checkSelfPermission(PERMISSION)
+                    == PackageManager.PERMISSION_GRANTED;
+            return granted ? "GRANTED" : "NOT_GRANTED";
+        } catch (Exception e) {
+            return "ERROR";
+        }
+    }
+
+    /** One upload batch. Sleep/vitals null unless capability is GRANTED and data exists. */
+    JSONObject readBatch() throws Exception {
+        JSONObject batch = new JSONObject();
+        batch.put("batch_id", UUID.randomUUID().toString());
+        batch.put("producer", "muse-vivohealth-android");
+        batch.put("sent_at", System.currentTimeMillis());
+        batch.put("timezone", TimeZone.getDefault().getID());
+        String cap = capability();
+        batch.put("capability", cap);
+        batch.put("sleep", "GRANTED".equals(cap) ? readSleep() : JSONObject.NULL);
+        batch.put("vitals", "GRANTED".equals(cap) ? readVitals() : JSONObject.NULL);
+        batch.put("today_activity", readTodayActivity());
+        return batch;
+    }
+
+    private Map<String, String> firstRow(Uri uri) throws Exception {
+        try (Cursor cursor = context.getContentResolver().query(uri, null, null, null, null)) {
+            if (cursor == null || !cursor.moveToFirst()) return null;
+            Map<String, String> row = new HashMap<>();
+            for (String column : cursor.getColumnNames()) {
+                row.put(column, cursor.getString(cursor.getColumnIndexOrThrow(column)));
+            }
+            return row;
+        }
+    }
+
+    private JSONObject readSleep() {
+        try {
+            Map<String, String> row = firstRow(SLEEP_URI);
+            if (row == null) return statusOnly("NO_DATA");
+            JSONObject sleep = new JSONObject();
+            sleep.put("status", "PASS");
+            putString(sleep, "source_day", row.get("DATE"));
+            putLong(sleep, "source_day_start_ms", row.get("TIMESTAMP"));
+            putLong(sleep, "sleep_start_ms", row.get("ENTER_TIME"));
+            putLong(sleep, "sleep_end_ms", row.get("EXIT_TIME"));
+            putLong(sleep, "total_duration_ms", row.get("TOTAL_DURATION"));
+            putLong(sleep, "night_sleep_duration_ms", row.get("NIGHT_SLEEP_TOTAL"));
+            putLong(sleep, "nap_duration_ms", row.get("NAP_TOTAL"));
+            putLong(sleep, "light_sleep_duration_ms", row.get("LIGHT_SLEEP_DURATION"));
+            putLong(sleep, "deep_sleep_duration_ms", row.get("DEEP_SLEEP_DURATION"));
+            putLong(sleep, "rem_sleep_duration_ms", row.get("REM_SLEEP_DURATION"));
+            putLong(sleep, "awake_duration_ms", row.get("AWAKE_SLEEP_DURATION"));
+            putLong(sleep, "score", row.get("SCORE"));
+            JSONObject stages = new JSONObject();
+            stages.put("light", intervals(row.get("LIGHT_SLEEP_LIST")));
+            stages.put("deep", intervals(row.get("DEEP_SLEEP_LIST")));
+            stages.put("rem", intervals(row.get("REM_SLEEP_LIST")));
+            stages.put("awake", intervals(row.get("AWAKE_SLEEP_LIST")));
+            sleep.put("stages", stages);
+            return sleep;
+        } catch (Exception e) {
+            return errorOnly(e);
+        }
+    }
+
+    private JSONObject readVitals() {
+        try {
+            Map<String, String> row = firstRow(CARE_URI);
+            if (row == null || row.get("MYSELF_DATA") == null) return statusOnly("NO_DATA");
+            JSONObject detail = new JSONObject(row.get("MYSELF_DATA"));
+            JSONObject vitals = new JSONObject();
+            vitals.put("heart_rate", vital(detail, "heartValue", "heartTimeStamp", "bpm"));
+            vitals.put("spo2", vital(detail, "saO2Value", "saO2TimeStamp", "%"));
+            vitals.put("stress", vital(detail, "pressureValue", "pressureTimeStamp", "score"));
+            boolean any = vitals.getJSONObject("heart_rate").optString("status").equals("PASS")
+                    || vitals.getJSONObject("spo2").optString("status").equals("PASS")
+                    || vitals.getJSONObject("stress").optString("status").equals("PASS");
+            vitals.put("status", any ? "PASS" : "NO_DATA");
+            return vitals;
+        } catch (Exception e) {
+            return errorOnly(e);
+        }
+    }
+
+    /** A vital is real only with a positive value AND its own positive source timestamp. */
+    private JSONObject vital(JSONObject detail, String valueKey, String tsKey, String unit)
+            throws Exception {
+        JSONObject out = new JSONObject();
+        out.put("unit", unit);
+        double value = detail.optDouble(valueKey, 0);
+        long ts = detail.optLong(tsKey, 0);
+        if (value > 0 && ts > 0 && Double.isFinite(value)) {
+            out.put("status", "PASS");
+            out.put("value", value);
+            out.put("source_ts_ms", ts);
+        } else {
+            out.put("status", "NO_DATA");
+            out.put("value", JSONObject.NULL);
+            out.put("source_ts_ms", JSONObject.NULL);
+        }
+        return out;
+    }
+
+    /**
+     * Secondary: today steps/distance/calories. Result Bundle shape is not
+     * fully documented, so read defensively and report status; never guess.
+     * extras ignore=true keeps this a read (no caller values enter vivo's setter branch).
+     */
+    private JSONObject readTodayActivity() {
+        try {
+            Bundle extras = new Bundle();
+            extras.putBoolean("ignore", true);
+            Bundle result = context.getContentResolver()
+                    .call(STEP_URI, "updateTodaySportAIDLBean", null, extras);
+            if (result == null) return statusOnly("NO_DATA");
+            JSONObject out = new JSONObject();
+            boolean any = false;
+            any |= putBundleNumber(out, "steps", result, "step", "steps", "stepCount");
+            any |= putBundleNumber(out, "distance_m", result, "distance", "distanceM");
+            any |= putBundleNumber(out, "calories_kcal", result, "calorie", "calories", "kcal");
+            out.put("status", any ? "PASS" : "NO_DATA");
+            return out;
+        } catch (Exception e) {
+            return errorOnly(e);
+        }
+    }
+
+    private boolean putBundleNumber(JSONObject out, String field, Bundle bundle, String... keys)
+            throws Exception {
+        for (String key : keys) {
+            Object v = bundle.get(key);
+            if (v instanceof Number) {
+                out.put(field, ((Number) v).doubleValue());
+                return true;
+            }
+        }
+        out.put(field, JSONObject.NULL);
+        return false;
+    }
+
+    private JSONArray intervals(String raw) throws Exception {
+        JSONArray out = new JSONArray();
+        if (raw == null || raw.isEmpty()) return out;
+        JSONArray parsed = new JSONArray(raw);
+        for (int i = 0; i < parsed.length(); i++) {
+            JSONObject item = parsed.optJSONObject(i);
+            if (item == null) continue;
+            long start = item.optLong("enterTime", 0);
+            long end = item.optLong("exitTime", 0);
+            if (start > 0 && end >= start) {
+                JSONObject interval = new JSONObject();
+                interval.put("start_ms", start);
+                interval.put("end_ms", end);
+                out.put(interval);
+            }
+        }
+        return out;
+    }
+
+    private void putString(JSONObject obj, String field, String value) throws Exception {
+        obj.put(field, value == null || value.isEmpty() ? JSONObject.NULL : value);
+    }
+
+    private void putLong(JSONObject obj, String field, String raw) throws Exception {
+        if (raw == null) {
+            obj.put(field, JSONObject.NULL);
+            return;
+        }
+        try {
+            obj.put(field, Long.parseLong(raw.trim()));
+        } catch (NumberFormatException e) {
+            obj.put(field, JSONObject.NULL);
+        }
+    }
+
+    private JSONObject statusOnly(String status) {
+        JSONObject obj = new JSONObject();
+        try {
+            obj.put("status", status);
+        } catch (Exception ignored) {
+        }
+        return obj;
+    }
+
+    private JSONObject errorOnly(Exception e) {
+        JSONObject obj = statusOnly("ERROR");
+        try {
+            obj.put("error", e.getClass().getSimpleName() + ": " + String.valueOf(e.getMessage()));
+        } catch (Exception ignored) {
+        }
+        return obj;
+    }
+}

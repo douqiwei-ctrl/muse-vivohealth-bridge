@@ -1,0 +1,9 @@
+*.keystore
+*.apk
+*.idsig
+build/
+state.json
+data/
+logs/
+node_modules/
+.wrangler/

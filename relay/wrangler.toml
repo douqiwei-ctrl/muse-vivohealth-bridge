@@ -1,0 +1,9 @@
+# Template only — fill in account/database ids at deployment time.
+name = "muse-vivohealth-relay"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "muse-vivohealth"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
