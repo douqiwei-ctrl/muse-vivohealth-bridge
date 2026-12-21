@@ -30,7 +30,7 @@ javac -J-Xmx256m -source 11 -target 11 -encoding UTF-8 \
   --manifest AndroidManifest.xml \
   -I "$ANDROID_JAR" \
   --min-sdk-version 28 --target-sdk-version 35 \
-  --version-code 3 --version-name 0.2.0
+  --version-code 4 --version-name 0.2.1
 
 # 4. Add classes.dex, align, sign with a local debug key (generated once).
 (cd "$OUT/dex" && zip -q ../unsigned.apk classes.dex)

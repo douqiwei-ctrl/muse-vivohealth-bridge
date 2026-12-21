@@ -1,8 +1,17 @@
 package dev.muse.vivohealth;
 
 import android.app.Activity;
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
@@ -25,6 +34,8 @@ public class MainActivity extends Activity {
     private EditText codeField;
     private EditText tokenField;
     private TextView tokenLabel;
+    private SleepBarView sleepBar;
+    private volatile long[] sleepStages = new long[4];
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -35,25 +46,54 @@ public class MainActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        int pad = (int) (16 * getResources().getDisplayMetrics().density);
-        root.setPadding(pad, pad, pad, pad);
+        int pad = dp(20);
+        root.setPadding(pad, dp(28), pad, pad);
+        root.setBackgroundColor(Color.parseColor("#0E1526"));
 
         TextView title = new TextView(this);
         title.setText("Muse 健康桥");
-        title.setTextSize(22);
+        title.setTextSize(26);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(Color.WHITE);
         root.addView(title);
 
+        TextView subtitle = new TextView(this);
+        subtitle.setText("手表数据 · 每小时自动同步");
+        subtitle.setTextSize(13);
+        subtitle.setTextColor(Color.parseColor("#8FA3C8"));
+        root.addView(subtitle);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+        card.setBackground(rounded("#16213C", 18));
         statusView = new TextView(this);
         statusView.setTextSize(15);
-        root.addView(statusView, margins());
+        statusView.setTextColor(Color.parseColor("#E6EDF7"));
+        statusView.setLineSpacing(0, 1.25f);
+        card.addView(statusView);
+        sleepBar = new SleepBarView(this);
+        LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(14));
+        barParams.topMargin = dp(14);
+        card.addView(sleepBar, barParams);
+        TextView legend = new TextView(this);
+        legend.setText("深睡 · 浅睡 · REM · 清醒");
+        legend.setTextSize(11);
+        legend.setTextColor(Color.parseColor("#8FA3C8"));
+        legend.setGravity(Gravity.CENTER);
+        card.addView(legend);
+        root.addView(card, margins());
 
         Button readButton = new Button(this);
         readButton.setText("立即读取");
+        styleButton(readButton, false);
         readButton.setOnClickListener(v -> refreshStatus());
         root.addView(readButton, margins());
 
         Button uploadButton = new Button(this);
         uploadButton.setText("立即读取并上传");
+        styleButton(uploadButton, true);
         uploadButton.setOnClickListener(v -> {
             uploadButton.setEnabled(false);
             new Thread(() -> {
@@ -69,24 +109,31 @@ public class MainActivity extends Activity {
 
         TextView urlLabel = new TextView(this);
         urlLabel.setText("服务器地址（https://…，中转域名）");
+        urlLabel.setTextColor(Color.parseColor("#8FA3C8"));
+        urlLabel.setTextSize(13);
         root.addView(urlLabel, margins());
         urlField = new EditText(this);
         urlField.setSingleLine(true);
         urlField.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
         urlField.setText(settings.serverUrl());
+        styleField(urlField);
         root.addView(urlField);
 
         TextView codeLabel = new TextView(this);
         codeLabel.setText("配对码（Muse 给的 6 位数字，15 分钟内有效）");
+        codeLabel.setTextColor(Color.parseColor("#8FA3C8"));
+        codeLabel.setTextSize(13);
         root.addView(codeLabel, margins());
         codeField = new EditText(this);
         codeField.setSingleLine(true);
         codeField.setInputType(InputType.TYPE_CLASS_NUMBER
                 | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        styleField(codeField);
         root.addView(codeField);
 
         Button pairButton = new Button(this);
         pairButton.setText("配对");
+        styleButton(pairButton, false);
         pairButton.setOnClickListener(v -> {
             String url = urlField.getText().toString().trim();
             String code = codeField.getText().toString().trim();
@@ -107,20 +154,25 @@ public class MainActivity extends Activity {
         root.addView(pairButton, margins());
 
         tokenLabel = new TextView(this);
+        tokenLabel.setTextColor(Color.parseColor("#8FA3C8"));
+        tokenLabel.setTextSize(13);
         tokenLabel.setText(settings.hasToken()
                 ? "上传令牌（已保存，留空不改）" : "上传令牌（手动填写，一般不用）");
         root.addView(tokenLabel, margins());
         tokenField = new EditText(this);
         tokenField.setSingleLine(true);
         tokenField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        styleField(tokenField);
         root.addView(tokenField);
 
         Button saveButton = new Button(this);
         saveButton.setText("保存设置");
+        styleButton(saveButton, false);
         saveButton.setOnClickListener(v -> saveSettings());
         root.addView(saveButton, margins());
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(Color.parseColor("#0E1526"));
         scroll.addView(root);
         setContentView(scroll);
         refreshStatus();
@@ -167,7 +219,11 @@ public class MainActivity extends Activity {
             String shown = text + "\n\n待上传队列：" + new Uploader(this).queueSize()
                     + " 批\n上次上传：" + settings.lastUpload()
                     + "\n后台同步：每小时一次（系统可能延迟）";
-            runOnUiThread(() -> statusView.setText(shown));
+            long[] stages = sleepStages;
+            runOnUiThread(() -> {
+                statusView.setText(shown);
+                sleepBar.setStages(stages[0], stages[1], stages[2], stages[3]);
+            });
         }).start();
     }
 
@@ -181,6 +237,13 @@ public class MainActivity extends Activity {
             sb.append("\n（这台手机上没有 vivo健康私有接口）");
         }
         JSONObject sleep = batch.optJSONObject("sleep");
+        if (sleep != null) {
+            sleepStages = new long[]{
+                    sleep.optLong("deep_sleep_duration_ms"),
+                    sleep.optLong("light_sleep_duration_ms"),
+                    sleep.optLong("rem_sleep_duration_ms"),
+                    sleep.optLong("awake_duration_ms")};
+        }
         if (sleep != null && "PASS".equals(sleep.optString("status"))) {
             sb.append("\n\n昨晚睡眠（").append(sleep.optString("source_day")).append("）");
             sb.append("\n入睡 ").append(time(sleep.optLong("sleep_start_ms")))
@@ -226,5 +289,72 @@ public class MainActivity extends Activity {
     private String hours(long ms) {
         if (ms <= 0) return "—";
         return String.format(Locale.CHINA, "%.1f 小时", ms / 3600000.0);
+    }
+
+    private int dp(int value) {
+        return (int) (value * getResources().getDisplayMetrics().density);
+    }
+
+    private GradientDrawable rounded(String color, int radiusDp) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(Color.parseColor(color));
+        drawable.setCornerRadius(dp(radiusDp));
+        return drawable;
+    }
+
+    private void styleButton(Button button, boolean primary) {
+        button.setTextSize(16);
+        button.setAllCaps(false);
+        button.setTextColor(primary ? Color.WHITE : Color.parseColor("#BFE3D8"));
+        button.setBackground(rounded(primary ? "#0E9F7A" : "#1B2A4A", 14));
+        button.setPadding(dp(16), dp(12), dp(16), dp(12));
+    }
+
+    private void styleField(EditText field) {
+        field.setTextColor(Color.WHITE);
+        field.setHintTextColor(Color.parseColor("#5E7196"));
+        field.setBackground(rounded("#16213C", 12));
+        field.setPadding(dp(14), dp(12), dp(14), dp(12));
+        field.setTextSize(14);
+    }
+
+    /** Proportional sleep-stage bar: deep / light / REM / awake. */
+    static class SleepBarView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int[] colors = {
+                Color.parseColor("#3B6FE0"), Color.parseColor("#7FB2F0"),
+                Color.parseColor("#2EC4A6"), Color.parseColor("#F2B25C")};
+        private long[] stages = new long[4];
+
+        SleepBarView(Context context) {
+            super(context);
+        }
+
+        void setStages(long deep, long light, long rem, long awake) {
+            stages = new long[]{deep, light, rem, awake};
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            long total = 0;
+            for (long stage : stages) total += Math.max(0, stage);
+            float width = getWidth();
+            float height = getHeight();
+            if (total <= 0) {
+                paint.setColor(Color.parseColor("#24365E"));
+                canvas.drawRoundRect(new RectF(0, 0, width, height), height / 2, height / 2, paint);
+                return;
+            }
+            float x = 0;
+            for (int i = 0; i < stages.length; i++) {
+                if (stages[i] <= 0) continue;
+                float segment = width * stages[i] / total;
+                paint.setColor(colors[i]);
+                canvas.drawRect(x, 0, Math.min(width, x + segment), height, paint);
+                x += segment;
+            }
+        }
     }
 }
