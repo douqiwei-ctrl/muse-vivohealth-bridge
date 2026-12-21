@@ -26,16 +26,34 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-/** Single-screen status + settings. Framework views only, no AndroidX. */
+/**
+ * Single-screen status + settings, Apple-Health-inspired card layout.
+ * Framework views only, no AndroidX.
+ */
 public class MainActivity extends Activity {
     private SettingsStore settings;
-    private TextView statusView;
+    private TextView permissionView;
+    private TextView sleepValue;
+    private TextView sleepDetail;
+    private TextView heartValue;
+    private TextView heartDetail;
+    private TextView activityValue;
+    private TextView activityDetail;
+    private TextView syncDetail;
+    private SleepBarView sleepBar;
     private EditText urlField;
     private EditText codeField;
     private EditText tokenField;
     private TextView tokenLabel;
-    private SleepBarView sleepBar;
-    private volatile long[] sleepStages = new long[4];
+
+    private static final String BG = "#000000";
+    private static final String CARD = "#1C1C1E";
+    private static final String FIELD = "#1C1C1E";
+    private static final String SECONDARY = "#98989F";
+    private static final String INDIGO = "#5E5CE6";
+    private static final String RED = "#FF375F";
+    private static final String GREEN = "#30D158";
+    private static final String ORANGE = "#FF9F0A";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -46,44 +64,63 @@ public class MainActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(20);
-        root.setPadding(pad, dp(28), pad, pad);
-        root.setBackgroundColor(Color.parseColor("#0E1526"));
+        root.setPadding(dp(20), dp(30), dp(20), dp(24));
+        root.setBackgroundColor(Color.parseColor(BG));
 
-        TextView title = new TextView(this);
-        title.setText("Muse 健康桥");
-        title.setTextSize(26);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setTextColor(Color.WHITE);
+        TextView title = text("健康", 34, "#FFFFFF", true);
         root.addView(title);
-
-        TextView subtitle = new TextView(this);
-        subtitle.setText("手表数据 · 每小时自动同步");
-        subtitle.setTextSize(13);
-        subtitle.setTextColor(Color.parseColor("#8FA3C8"));
+        TextView subtitle = text("Muse 健康桥 · 每小时自动同步", 14, SECONDARY, false);
         root.addView(subtitle);
+        permissionView = text("", 13, SECONDARY, false);
+        LinearLayout.LayoutParams permParams = margins();
+        permParams.topMargin = dp(6);
+        root.addView(permissionView, permParams);
 
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(16), dp(16), dp(16), dp(16));
-        card.setBackground(rounded("#16213C", 18));
-        statusView = new TextView(this);
-        statusView.setTextSize(15);
-        statusView.setTextColor(Color.parseColor("#E6EDF7"));
-        statusView.setLineSpacing(0, 1.25f);
-        card.addView(statusView);
+        // Sleep card
+        LinearLayout sleepCard = card();
+        sleepCard.addView(sectionHeader("☾", INDIGO, "睡眠"));
+        sleepValue = text("—", 30, "#FFFFFF", true);
+        sleepCard.addView(sleepValue, topMargin(8));
+        sleepDetail = text("", 14, SECONDARY, false);
+        sleepDetail.setLineSpacing(0, 1.3f);
+        sleepCard.addView(sleepDetail, topMargin(4));
         sleepBar = new SleepBarView(this);
         LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(14));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(12));
         barParams.topMargin = dp(14);
-        card.addView(sleepBar, barParams);
-        TextView legend = new TextView(this);
-        legend.setText("深睡 · 浅睡 · REM · 清醒");
-        legend.setTextSize(11);
-        legend.setTextColor(Color.parseColor("#8FA3C8"));
+        sleepCard.addView(sleepBar, barParams);
+        TextView legend = text("深睡 · 浅睡 · REM · 清醒", 11, SECONDARY, false);
         legend.setGravity(Gravity.CENTER);
-        card.addView(legend);
-        root.addView(card, margins());
+        sleepCard.addView(legend, topMargin(6));
+        root.addView(sleepCard, margins());
+
+        // Heart card
+        LinearLayout heartCard = card();
+        heartCard.addView(sectionHeader("♥", RED, "心率"));
+        heartValue = text("—", 30, "#FFFFFF", true);
+        heartCard.addView(heartValue, topMargin(8));
+        heartDetail = text("", 14, SECONDARY, false);
+        heartDetail.setLineSpacing(0, 1.3f);
+        heartCard.addView(heartDetail, topMargin(4));
+        root.addView(heartCard, margins());
+
+        // Activity card
+        LinearLayout activityCard = card();
+        activityCard.addView(sectionHeader("●", GREEN, "活动"));
+        activityValue = text("—", 30, "#FFFFFF", true);
+        activityCard.addView(activityValue, topMargin(8));
+        activityDetail = text("", 14, SECONDARY, false);
+        activityDetail.setLineSpacing(0, 1.3f);
+        activityCard.addView(activityDetail, topMargin(4));
+        root.addView(activityCard, margins());
+
+        // Sync card
+        LinearLayout syncCard = card();
+        syncCard.addView(sectionHeader("↻", ORANGE, "同步"));
+        syncDetail = text("", 14, SECONDARY, false);
+        syncDetail.setLineSpacing(0, 1.3f);
+        syncCard.addView(syncDetail, topMargin(8));
+        root.addView(syncCard, margins());
 
         Button readButton = new Button(this);
         readButton.setText("立即读取");
@@ -107,29 +144,28 @@ public class MainActivity extends Activity {
         });
         root.addView(uploadButton, margins());
 
-        TextView urlLabel = new TextView(this);
-        urlLabel.setText("服务器地址（https://…，中转域名）");
-        urlLabel.setTextColor(Color.parseColor("#8FA3C8"));
-        urlLabel.setTextSize(13);
+        TextView settingsTitle = text("设置", 22, "#FFFFFF", true);
+        LinearLayout.LayoutParams settingsParams = margins();
+        settingsParams.topMargin = dp(28);
+        root.addView(settingsTitle, settingsParams);
+
+        TextView urlLabel = label("服务器地址（https://…，中转域名）");
         root.addView(urlLabel, margins());
         urlField = new EditText(this);
         urlField.setSingleLine(true);
         urlField.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
         urlField.setText(settings.serverUrl());
         styleField(urlField);
-        root.addView(urlField);
+        root.addView(urlField, topMargin(6));
 
-        TextView codeLabel = new TextView(this);
-        codeLabel.setText("配对码（Muse 给的 6 位数字，15 分钟内有效）");
-        codeLabel.setTextColor(Color.parseColor("#8FA3C8"));
-        codeLabel.setTextSize(13);
+        TextView codeLabel = label("配对码（Muse 给的 6 位数字，15 分钟内有效）");
         root.addView(codeLabel, margins());
         codeField = new EditText(this);
         codeField.setSingleLine(true);
         codeField.setInputType(InputType.TYPE_CLASS_NUMBER
                 | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         styleField(codeField);
-        root.addView(codeField);
+        root.addView(codeField, topMargin(6));
 
         Button pairButton = new Button(this);
         pairButton.setText("配对");
@@ -153,17 +189,14 @@ public class MainActivity extends Activity {
         });
         root.addView(pairButton, margins());
 
-        tokenLabel = new TextView(this);
-        tokenLabel.setTextColor(Color.parseColor("#8FA3C8"));
-        tokenLabel.setTextSize(13);
-        tokenLabel.setText(settings.hasToken()
+        tokenLabel = label(settings.hasToken()
                 ? "上传令牌（已保存，留空不改）" : "上传令牌（手动填写，一般不用）");
         root.addView(tokenLabel, margins());
         tokenField = new EditText(this);
         tokenField.setSingleLine(true);
         tokenField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         styleField(tokenField);
-        root.addView(tokenField);
+        root.addView(tokenField, topMargin(6));
 
         Button saveButton = new Button(this);
         saveButton.setText("保存设置");
@@ -172,16 +205,55 @@ public class MainActivity extends Activity {
         root.addView(saveButton, margins());
 
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(Color.parseColor("#0E1526"));
+        scroll.setBackgroundColor(Color.parseColor(BG));
         scroll.addView(root);
         setContentView(scroll);
         refreshStatus();
     }
 
+    private LinearLayout card() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(18), dp(16), dp(18), dp(16));
+        card.setBackground(rounded(CARD, 20));
+        return card;
+    }
+
+    private LinearLayout sectionHeader(String glyph, String color, String name) {
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView icon = text(glyph, 15, color, true);
+        header.addView(icon);
+        TextView label = text(name, 15, color, true);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.leftMargin = dp(7);
+        header.addView(label, params);
+        return header;
+    }
+
+    private TextView text(String value, int sizeSp, String color, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(sizeSp);
+        view.setTextColor(Color.parseColor(color));
+        if (bold) view.setTypeface(Typeface.DEFAULT_BOLD);
+        return view;
+    }
+
+    private TextView label(String value) {
+        return text(value, 13, SECONDARY, false);
+    }
+
     private LinearLayout.LayoutParams margins() {
+        return topMargin(14);
+    }
+
+    private LinearLayout.LayoutParams topMargin(int marginDp) {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.topMargin = (int) (12 * getResources().getDisplayMetrics().density);
+        params.topMargin = dp(marginDp);
         return params;
     }
 
@@ -208,76 +280,101 @@ public class MainActivity extends Activity {
 
     private void refreshStatus() {
         new Thread(() -> {
-            String text;
+            JSONObject batch = null;
+            String error = null;
             try {
-                HealthReader reader = new HealthReader(this);
-                JSONObject batch = reader.readBatch();
-                text = describe(batch);
+                batch = new HealthReader(this).readBatch();
             } catch (Exception e) {
-                text = "读取失败：" + e.getClass().getSimpleName() + " " + e.getMessage();
+                error = "读取失败：" + e.getClass().getSimpleName() + " " + e.getMessage();
             }
-            String shown = text + "\n\n待上传队列：" + new Uploader(this).queueSize()
-                    + " 批\n上次上传：" + settings.lastUpload()
-                    + "\n后台同步：每小时一次（系统可能延迟）";
-            long[] stages = sleepStages;
-            runOnUiThread(() -> {
-                statusView.setText(shown);
-                sleepBar.setStages(stages[0], stages[1], stages[2], stages[3]);
-            });
+            JSONObject shown = batch;
+            String shownError = error;
+            int queue = new Uploader(this).queueSize();
+            String lastUpload = settings.lastUpload();
+            runOnUiThread(() -> render(shown, shownError, queue, lastUpload));
         }).start();
     }
 
-    private String describe(JSONObject batch) {
-        StringBuilder sb = new StringBuilder();
-        String cap = batch.optString("capability", "ERROR");
-        sb.append("权限状态：").append(cap);
-        if ("NOT_GRANTED".equals(cap)) {
-            sb.append("\n（还没授权，睡眠/心率读不到；按说明用电脑 ADB 授权一次）");
-        } else if ("UNSUPPORTED".equals(cap)) {
-            sb.append("\n（这台手机上没有 vivo健康私有接口）");
+    private void render(JSONObject batch, String error, int queue, String lastUpload) {
+        if (batch == null) {
+            permissionView.setText(error == null ? "" : error);
+            return;
         }
+        String cap = batch.optString("capability", "ERROR");
+        if ("GRANTED".equals(cap)) {
+            permissionView.setText("权限状态：已授权");
+        } else if ("NOT_GRANTED".equals(cap)) {
+            permissionView.setText("权限状态：未授权，睡眠/心率读不到（用电脑 ADB 授权一次）");
+        } else if ("UNSUPPORTED".equals(cap)) {
+            permissionView.setText("权限状态：这台手机上没有 vivo健康私有接口");
+        } else {
+            permissionView.setText("权限状态：" + cap);
+        }
+
         JSONObject sleep = batch.optJSONObject("sleep");
-        if (sleep != null) {
-            sleepStages = new long[]{
+        if (sleep != null && "PASS".equals(sleep.optString("status"))) {
+            sleepValue.setText(hours(sleep.optLong("total_duration_ms")));
+            StringBuilder detail = new StringBuilder();
+            detail.append(time(sleep.optLong("sleep_start_ms")))
+                    .append(" → ").append(time(sleep.optLong("sleep_end_ms")));
+            if (!sleep.isNull("score") && sleep.optLong("score") > 0) {
+                detail.append(" · 评分 ").append(sleep.optLong("score"));
+            }
+            detail.append("\n深睡 ").append(hours(sleep.optLong("deep_sleep_duration_ms")))
+                    .append(" · 浅睡 ").append(hours(sleep.optLong("light_sleep_duration_ms")))
+                    .append(" · REM ").append(hours(sleep.optLong("rem_sleep_duration_ms")));
+            sleepDetail.setText(detail.toString());
+            sleepBar.setStages(
                     sleep.optLong("deep_sleep_duration_ms"),
                     sleep.optLong("light_sleep_duration_ms"),
                     sleep.optLong("rem_sleep_duration_ms"),
-                    sleep.optLong("awake_duration_ms")};
+                    sleep.optLong("awake_duration_ms"));
+        } else {
+            sleepValue.setText("—");
+            sleepDetail.setText(sleep == null ? "暂无数据"
+                    : sleep.optString("status", "NO_DATA"));
+            sleepBar.setStages(0, 0, 0, 0);
         }
-        if (sleep != null && "PASS".equals(sleep.optString("status"))) {
-            sb.append("\n\n昨晚睡眠（").append(sleep.optString("source_day")).append("）");
-            sb.append("\n入睡 ").append(time(sleep.optLong("sleep_start_ms")))
-                    .append(" → 醒来 ").append(time(sleep.optLong("sleep_end_ms")));
-            sb.append("\n总时长 ").append(hours(sleep.optLong("total_duration_ms")))
-                    .append("，深睡 ").append(hours(sleep.optLong("deep_sleep_duration_ms")))
-                    .append("，浅睡 ").append(hours(sleep.optLong("light_sleep_duration_ms")))
-                    .append("，REM ").append(hours(sleep.optLong("rem_sleep_duration_ms")));
-            if (!sleep.isNull("score")) sb.append("\n睡眠评分 ").append(sleep.optLong("score"));
-        } else if (sleep != null) {
-            sb.append("\n\n睡眠：").append(sleep.optString("status", "NO_DATA"));
-        }
+
         JSONObject vitals = batch.optJSONObject("vitals");
-        if (vitals != null) {
-            sb.append("\n\n最新体征");
-            sb.append("\n心率 ").append(vitalText(vitals.optJSONObject("heart_rate"), "bpm"));
-            sb.append("\n血氧 ").append(vitalText(vitals.optJSONObject("spo2"), "%"));
-            sb.append("\n压力 ").append(vitalText(vitals.optJSONObject("stress"), ""));
+        JSONObject heart = vitals == null ? null : vitals.optJSONObject("heart_rate");
+        if (heart != null && "PASS".equals(heart.optString("status"))) {
+            heartValue.setText((long) heart.optDouble("value") + " bpm");
+            heartDetail.setText("测量于 " + time(heart.optLong("source_ts_ms"))
+                    + "\n血氧 " + vitalText(vitals.optJSONObject("spo2"), "%")
+                    + "\n压力 " + vitalText(vitals.optJSONObject("stress"), ""));
+        } else {
+            heartValue.setText("—");
+            heartDetail.setText("暂无数据");
         }
+
         JSONObject activity = batch.optJSONObject("today_activity");
         if (activity != null && "PASS".equals(activity.optString("status"))) {
-            sb.append("\n\n今日活动");
-            if (!activity.isNull("steps")) sb.append("\n步数 ").append((long) activity.optDouble("steps"));
-            if (!activity.isNull("distance_m")) sb.append("\n距离 ").append((long) activity.optDouble("distance_m")).append(" 米");
-            if (!activity.isNull("calories_kcal")) sb.append("\n卡路里 ").append((long) activity.optDouble("calories_kcal")).append(" 千卡");
-        } else if (activity != null) {
-            sb.append("\n\n今日活动：").append(activity.optString("status", "NO_DATA"));
+            activityValue.setText(activity.isNull("steps") ? "—"
+                    : (long) activity.optDouble("steps") + " 步");
+            StringBuilder detail = new StringBuilder();
+            if (!activity.isNull("distance_m")) {
+                detail.append("距离 ").append((long) activity.optDouble("distance_m")).append(" 米");
+            }
+            if (!activity.isNull("calories_kcal")) {
+                if (detail.length() > 0) detail.append("\n");
+                detail.append("卡路里 ").append((long) activity.optDouble("calories_kcal")).append(" 千卡");
+            }
+            activityDetail.setText(detail.toString());
+        } else {
+            activityValue.setText("—");
+            activityDetail.setText(activity == null ? "暂无数据"
+                    : activity.optString("status", "NO_DATA"));
         }
-        return sb.toString();
+
+        syncDetail.setText("待上传队列：" + queue + " 批"
+                + "\n上次上传：" + lastUpload
+                + "\n后台同步：每小时一次（闹钟唤醒）");
     }
 
     private String vitalText(JSONObject vital, String unit) {
         if (vital == null || !"PASS".equals(vital.optString("status"))) return "暂无数据";
-        return vital.optDouble("value") + " " + unit
+        return (long) vital.optDouble("value") + " " + unit
                 + "（" + time(vital.optLong("source_ts_ms")) + "）";
     }
 
@@ -305,15 +402,15 @@ public class MainActivity extends Activity {
     private void styleButton(Button button, boolean primary) {
         button.setTextSize(16);
         button.setAllCaps(false);
-        button.setTextColor(primary ? Color.WHITE : Color.parseColor("#BFE3D8"));
-        button.setBackground(rounded(primary ? "#0E9F7A" : "#1B2A4A", 14));
-        button.setPadding(dp(16), dp(12), dp(16), dp(12));
+        button.setTextColor(primary ? Color.WHITE : Color.parseColor("#0A84FF"));
+        button.setBackground(rounded(primary ? "#0A84FF" : CARD, 14));
+        button.setPadding(dp(16), dp(13), dp(16), dp(13));
     }
 
     private void styleField(EditText field) {
         field.setTextColor(Color.WHITE);
-        field.setHintTextColor(Color.parseColor("#5E7196"));
-        field.setBackground(rounded("#16213C", 12));
+        field.setHintTextColor(Color.parseColor("#636366"));
+        field.setBackground(rounded(FIELD, 12));
         field.setPadding(dp(14), dp(12), dp(14), dp(12));
         field.setTextSize(14);
     }
@@ -343,7 +440,7 @@ public class MainActivity extends Activity {
             float width = getWidth();
             float height = getHeight();
             if (total <= 0) {
-                paint.setColor(Color.parseColor("#24365E"));
+                paint.setColor(Color.parseColor("#2C2C2E"));
                 canvas.drawRoundRect(new RectF(0, 0, width, height), height / 2, height / 2, paint);
                 return;
             }
