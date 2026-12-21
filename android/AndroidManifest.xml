@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="dev.muse.vivohealth"
-    android:versionCode="5"
-    android:versionName="0.2.2">
+    android:versionCode="6"
+    android:versionName="0.2.3">
 
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35" />
 
@@ -21,6 +21,7 @@
 
     <application
         android:label="Muse 健康桥"
+        android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">

@@ -25,12 +25,15 @@ javac -J-Xmx256m -source 11 -target 11 -encoding UTF-8 \
 "$BT/d8" --lib "$ANDROID_JAR" --min-api 28 --output "$OUT/dex" \
   $(find "$OUT/classes" -name '*.class')
 
-# 3. Link manifest (+ no resources beyond framework theme) into unsigned APK.
+# 3. Compile resources (launcher icon) and link into unsigned APK.
+mkdir -p "$OUT/res"
+"$BT/aapt2" compile --dir res -o "$OUT/res/compiled.zip"
 "$BT/aapt2" link -o "$OUT/unsigned.apk" \
   --manifest AndroidManifest.xml \
   -I "$ANDROID_JAR" \
+  -R "$OUT/res/compiled.zip" \
   --min-sdk-version 28 --target-sdk-version 35 \
-  --version-code 5 --version-name 0.2.2
+  --version-code 6 --version-name 0.2.3
 
 # 4. Add classes.dex, align, sign with a local debug key (generated once).
 (cd "$OUT/dex" && zip -q ../unsigned.apk classes.dex)

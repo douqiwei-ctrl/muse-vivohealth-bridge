@@ -1,5 +1,10 @@
 # Changelog
 
+## App v0.2.3 (2026-12-21)
+
+- 新图标：深色圆角底 + 绿色渐变心电脉冲 + 小叶子，
+  `android/make_icon.py` 程序化生成各密度 PNG（构建前先运行它生成 `res/mipmap-*/ic_launcher.png`）。
+
 ## App v0.2.2 (2026-12-21)
 
 - 界面改版：仿 Apple 健康的卡片式布局——纯黑底、
