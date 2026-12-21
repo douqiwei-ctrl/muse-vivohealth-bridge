@@ -46,13 +46,21 @@ def render(size):
             r = S*0.0275
             d.ellipse([p0[0]-r,p0[1]-r,p0[0]+r,p0[1]+r], fill=c+(255,))
         done += seg
-    # leaf: small ellipse rotated, top-right
+    # leaf: pointed-oval (vesica) shape with a curved vein
     leaf = Image.new("RGBA", (S,S), (0,0,0,0))
     ld = ImageDraw.Draw(leaf)
-    cx, cy, w, h = S*0.72, S*0.27, S*0.17, S*0.085
-    ld.ellipse([cx-w/2, cy-h/2, cx+w/2, cy+h/2], fill=(126,217,87,255))
-    ld.line([(cx-w*0.32,cy+h*0.32),(cx+w*0.32,cy-h*0.32)], fill=(20,60,30,255), width=max(2,int(S*0.012)))
-    leaf = leaf.rotate(35, center=(cx,cy), resample=Image.BICUBIC)
+    cx, cy, L, W = S*0.73, S*0.26, S*0.20, S*0.105
+    pts_top, pts_bot = [], []
+    for i in range(41):
+        t = i/40
+        x = cx - L/2 + L*t
+        bulge = W/2 * (math.sin(math.pi*t) ** 0.75)
+        pts_top.append((x, cy - bulge))
+        pts_bot.append((x, cy + bulge*0.82))
+    ld.polygon(pts_top + pts_bot[::-1], fill=(126,217,87,255))
+    vein = [(cx - L/2 + L*(i/40), cy - W*0.10*math.sin(math.pi*i/40)) for i in range(41)]
+    ld.line(vein, fill=(24,77,36,255), width=max(2,int(S*0.011)))
+    leaf = leaf.rotate(38, center=(cx,cy), resample=Image.BICUBIC)
     img.alpha_composite(leaf)
     return img.resize((size,size), Image.LANCZOS)
 
