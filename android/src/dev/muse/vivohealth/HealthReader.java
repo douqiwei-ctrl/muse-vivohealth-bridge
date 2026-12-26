@@ -25,10 +25,23 @@ final class HealthReader {
     private static final Uri CARE_URI = Uri.parse("content://com.vivo.health.provider.care/healthCare");
     private static final Uri STEP_URI = Uri.parse("content://com.vivo.assistant.step.provider");
 
+    /** A sleep record counts as a full night at >= 3 h of night sleep. */
+    static final long NIGHT_MIN_MS = 3L * 3600000L;
+
     private final Context context;
+    private final SettingsStore settings;
 
     HealthReader(Context context) {
         this.context = context.getApplicationContext();
+        this.settings = new SettingsStore(this.context);
+    }
+
+    /** True for a PASS sleep record that is a full night, not a nap. */
+    static boolean isFullNight(JSONObject sleep) {
+        return sleep != null
+                && "PASS".equals(sleep.optString("status"))
+                && !sleep.isNull("night_sleep_duration_ms")
+                && sleep.optLong("night_sleep_duration_ms") >= NIGHT_MIN_MS;
     }
 
     /** GRANTED / NOT_GRANTED / UNSUPPORTED / ERROR */
@@ -56,10 +69,47 @@ final class HealthReader {
         batch.put("timezone", TimeZone.getDefault().getID());
         String cap = capability();
         batch.put("capability", cap);
-        batch.put("sleep", "GRANTED".equals(cap) ? readSleep() : JSONObject.NULL);
+        JSONObject sleep = "GRANTED".equals(cap) ? readSleep() : null;
+        batch.put("sleep", sleep == null ? JSONObject.NULL : sleep);
+        attachCachedNight(batch, sleep);
         batch.put("vitals", "GRANTED".equals(cap) ? readVitals() : JSONObject.NULL);
         batch.put("today_activity", readTodayActivity());
         return batch;
+    }
+
+    /**
+     * Full-night cache vs nap overwrite: the sleep provider returns only
+     * the latest record, so a daytime nap replaces last night in the
+     * provider. When a full night is seen it is cached locally; when the
+     * latest record is a nap/short sleep (or unreadable), the cached
+     * night rides along as the optional "cached_night_sleep" field
+     * (original sleep JSON plus "cached_at_ms") so the server still gets
+     * the night record. The plain "sleep" field is never altered.
+     */
+    private void attachCachedNight(JSONObject batch, JSONObject sleep) {
+        try {
+            if (isFullNight(sleep)) {
+                long end = sleep.optLong("sleep_end_ms", 0);
+                String cached = settings.cachedNightSleep();
+                long cachedEnd = cached == null ? 0
+                        : new JSONObject(cached).optLong("sleep_end_ms", 0);
+                // Only a newer night replaces the cache, so cached_at_ms
+                // stays the time that night was first seen.
+                if (end > cachedEnd) {
+                    settings.setCachedNightSleep(sleep.toString(),
+                            System.currentTimeMillis());
+                }
+                return;
+            }
+            String cached = settings.cachedNightSleep();
+            if (cached != null) {
+                JSONObject night = new JSONObject(cached);
+                night.put("cached_at_ms", settings.cachedNightAtMs());
+                batch.put("cached_night_sleep", night);
+            }
+        } catch (Exception ignored) {
+            // Cache is best-effort; a bad cache must not break the batch.
+        }
     }
 
     private Map<String, String> firstRow(Uri uri) throws Exception {

@@ -53,6 +53,7 @@ final class Uploader {
         String summary;
         try {
             JSONObject batch = new HealthReader(context).readBatch();
+            new HistoryStore(context).append(batch);
             enqueue(batch);
             summary = drain();
         } catch (Exception e) {

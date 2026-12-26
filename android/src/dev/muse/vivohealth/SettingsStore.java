@@ -20,6 +20,9 @@ final class SettingsStore {
     private static final String KEY_URL = "server_url";
     private static final String KEY_TOKEN_ENC = "token_enc";
     private static final String KEY_LAST_UPLOAD = "last_upload";
+    private static final String KEY_CACHED_NIGHT_SLEEP = "cached_night_sleep";
+    private static final String KEY_CACHED_NIGHT_AT = "cached_night_at_ms";
+    private static final String KEY_NEXT_ALARM = "next_alarm_ms";
     private static final String KEY_ALIAS = "muse_vivohealth_token";
 
     private final SharedPreferences prefs;
@@ -42,6 +45,36 @@ final class SettingsStore {
 
     void setLastUpload(String text) {
         prefs.edit().putString(KEY_LAST_UPLOAD, text).apply();
+    }
+
+    /**
+     * Last full-night sleep record seen (JSON, same shape as the batch
+     * "sleep" object). vivo's provider only returns the latest record,
+     * so a daytime nap overwrites the night; this cache keeps the night
+     * available for upload and display. Null when none cached yet.
+     */
+    String cachedNightSleep() {
+        return prefs.getString(KEY_CACHED_NIGHT_SLEEP, null);
+    }
+
+    long cachedNightAtMs() {
+        return prefs.getLong(KEY_CACHED_NIGHT_AT, 0);
+    }
+
+    void setCachedNightSleep(String json, long cachedAtMs) {
+        prefs.edit()
+                .putString(KEY_CACHED_NIGHT_SLEEP, json)
+                .putLong(KEY_CACHED_NIGHT_AT, cachedAtMs)
+                .apply();
+    }
+
+    /** Wall-clock time the next hourly alarm is expected; 0 when unknown. */
+    long nextAlarmMs() {
+        return prefs.getLong(KEY_NEXT_ALARM, 0);
+    }
+
+    void setNextAlarmMs(long ms) {
+        prefs.edit().putLong(KEY_NEXT_ALARM, ms).apply();
     }
 
     boolean hasToken() {

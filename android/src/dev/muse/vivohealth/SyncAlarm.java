@@ -31,6 +31,10 @@ public class SyncAlarm extends BroadcastReceiver {
                 new Intent(context, SyncAlarm.class),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         long triggerAt = SystemClock.elapsedRealtime() + INTERVAL_MS;
+        // Wall-clock estimate for the UI's "next sync" line. Inexact
+        // alarms may fire later; the UI labels it as expected time.
+        new SettingsStore(context)
+                .setNextAlarmMs(System.currentTimeMillis() + INTERVAL_MS);
         boolean exact = Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms();
         if (exact) {
             alarms.setExactAndAllowWhileIdle(

@@ -33,7 +33,7 @@ mkdir -p "$OUT/res"
   -I "$ANDROID_JAR" \
   -R "$OUT/res/compiled.zip" \
   --min-sdk-version 28 --target-sdk-version 35 \
-  --version-code 7 --version-name 0.2.4
+  --version-code 8 --version-name 0.3.0
 
 # 4. Add classes.dex, align, sign with a local debug key (generated once).
 (cd "$OUT/dex" && zip -q ../unsigned.apk classes.dex)

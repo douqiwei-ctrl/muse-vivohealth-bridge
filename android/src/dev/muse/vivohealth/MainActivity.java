@@ -41,6 +41,8 @@ public class MainActivity extends Activity {
     private TextView activityDetail;
     private TextView syncDetail;
     private SleepBarView sleepBar;
+    private StepsChartView stepsChart;
+    private TextView chartCaption;
     private EditText urlField;
     private EditText codeField;
     private EditText tokenField;
@@ -112,6 +114,14 @@ public class MainActivity extends Activity {
         activityDetail = text("", 14, SECONDARY, false);
         activityDetail.setLineSpacing(0, 1.3f);
         activityCard.addView(activityDetail, topMargin(4));
+        stepsChart = new StepsChartView(this);
+        LinearLayout.LayoutParams chartParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(72));
+        chartParams.topMargin = dp(14);
+        activityCard.addView(stepsChart, chartParams);
+        chartCaption = text("", 11, SECONDARY, false);
+        chartCaption.setGravity(Gravity.CENTER);
+        activityCard.addView(chartCaption, topMargin(6));
         root.addView(activityCard, margins());
 
         // Sync card
@@ -291,11 +301,16 @@ public class MainActivity extends Activity {
             String shownError = error;
             int queue = new Uploader(this).queueSize();
             String lastUpload = settings.lastUpload();
-            runOnUiThread(() -> render(shown, shownError, queue, lastUpload));
+            long nextAlarm = settings.nextAlarmMs();
+            long[] buckets = new HistoryStore(this)
+                    .hourlyStepDeltas(System.currentTimeMillis());
+            runOnUiThread(() -> render(shown, shownError, queue, lastUpload,
+                    nextAlarm, buckets));
         }).start();
     }
 
-    private void render(JSONObject batch, String error, int queue, String lastUpload) {
+    private void render(JSONObject batch, String error, int queue, String lastUpload,
+                        long nextAlarmMs, long[] stepBuckets) {
         if (batch == null) {
             permissionView.setText(error == null ? "" : error);
             return;
@@ -312,23 +327,40 @@ public class MainActivity extends Activity {
         }
 
         JSONObject sleep = batch.optJSONObject("sleep");
-        if (sleep != null && "PASS".equals(sleep.optString("status"))) {
-            sleepValue.setText(hours(sleep.optLong("total_duration_ms")));
+        JSONObject cachedNight = batch.optJSONObject("cached_night_sleep");
+        // Prefer the full-night record: when the latest record is a nap,
+        // show the cached night (labelled) instead of the nap.
+        boolean showCached = !HealthReader.isFullNight(sleep)
+                && cachedNight != null
+                && "PASS".equals(cachedNight.optString("status"));
+        JSONObject shownSleep = showCached ? cachedNight : sleep;
+        if (shownSleep != null && "PASS".equals(shownSleep.optString("status"))) {
+            long total = shownSleep.optLong("total_duration_ms");
+            if (total <= 0) total = shownSleep.optLong("night_sleep_duration_ms");
+            sleepValue.setText(hours(total));
             StringBuilder detail = new StringBuilder();
-            detail.append(time(sleep.optLong("sleep_start_ms")))
-                    .append(" → ").append(time(sleep.optLong("sleep_end_ms")));
-            if (!sleep.isNull("score") && sleep.optLong("score") > 0) {
-                detail.append(" · 评分 ").append(sleep.optLong("score"));
+            detail.append(time(shownSleep.optLong("sleep_start_ms")))
+                    .append(" → ").append(time(shownSleep.optLong("sleep_end_ms")));
+            if (!shownSleep.isNull("score") && shownSleep.optLong("score") > 0) {
+                detail.append(" · 评分 ").append(shownSleep.optLong("score"));
             }
-            detail.append("\n深睡 ").append(hours(sleep.optLong("deep_sleep_duration_ms")))
-                    .append(" · 浅睡 ").append(hours(sleep.optLong("light_sleep_duration_ms")))
-                    .append(" · REM ").append(hours(sleep.optLong("rem_sleep_duration_ms")));
+            detail.append("\n深睡 ").append(hours(shownSleep.optLong("deep_sleep_duration_ms")))
+                    .append(" · 浅睡 ").append(hours(shownSleep.optLong("light_sleep_duration_ms")))
+                    .append(" · REM ").append(hours(shownSleep.optLong("rem_sleep_duration_ms")));
+            if (showCached) {
+                detail.append("\n整夜记录（缓存于 ")
+                        .append(time(cachedNight.optLong("cached_at_ms"))).append("）");
+                if (sleep != null && "PASS".equals(sleep.optString("status"))) {
+                    detail.append(" · 最新为午睡 ")
+                            .append(hours(sleep.optLong("total_duration_ms")));
+                }
+            }
             sleepDetail.setText(detail.toString());
             sleepBar.setStages(
-                    sleep.optLong("deep_sleep_duration_ms"),
-                    sleep.optLong("light_sleep_duration_ms"),
-                    sleep.optLong("rem_sleep_duration_ms"),
-                    sleep.optLong("awake_duration_ms"));
+                    shownSleep.optLong("deep_sleep_duration_ms"),
+                    shownSleep.optLong("light_sleep_duration_ms"),
+                    shownSleep.optLong("rem_sleep_duration_ms"),
+                    shownSleep.optLong("awake_duration_ms"));
         } else {
             sleepValue.setText("—");
             sleepDetail.setText(sleep == null ? "暂无数据"
@@ -367,9 +399,22 @@ public class MainActivity extends Activity {
                     : activity.optString("status", "NO_DATA"));
         }
 
+        stepsChart.setBuckets(stepBuckets);
+        if (stepBuckets == null) {
+            chartCaption.setText("近 24 小时步数 · 暂无历史，同步几次后显示");
+        } else {
+            long peak = 0;
+            for (long bucket : stepBuckets) peak = Math.max(peak, bucket);
+            chartCaption.setText("近 24 小时步数（每小时增量，最高 " + peak + " 步）");
+        }
+
+        String nextSync = nextAlarmMs > 0
+                ? "下一次自动同步：预计 " + time(nextAlarmMs)
+                : "下一次自动同步：打开 App 后挂载";
         syncDetail.setText("待上传队列：" + queue + " 批"
                 + "\n上次上传：" + lastUpload
-                + "\n后台同步：每小时一次（闹钟唤醒）");
+                + "\n后台同步：每小时一次（闹钟唤醒）"
+                + "\n" + nextSync);
     }
 
     private String vitalText(JSONObject vital, String unit) {
@@ -451,6 +496,46 @@ public class MainActivity extends Activity {
                 paint.setColor(colors[i]);
                 canvas.drawRect(x, 0, Math.min(width, x + segment), height, paint);
                 x += segment;
+            }
+        }
+    }
+
+    /** Last-24-hours hourly step increments, Apple-Health green bars. */
+    static class StepsChartView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private long[] buckets;
+
+        StepsChartView(Context context) {
+            super(context);
+        }
+
+        void setBuckets(long[] buckets) {
+            this.buckets = buckets;
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float width = getWidth();
+            float height = getHeight();
+            // Baseline
+            paint.setColor(Color.parseColor("#2C2C2E"));
+            canvas.drawRect(0, height - 2, width, height, paint);
+            if (buckets == null) return;
+            long peak = 0;
+            for (long bucket : buckets) peak = Math.max(peak, bucket);
+            if (peak <= 0) return;
+            float slot = width / buckets.length;
+            float barWidth = slot * 0.55f;
+            paint.setColor(Color.parseColor(GREEN));
+            for (int i = 0; i < buckets.length; i++) {
+                if (buckets[i] <= 0) continue;
+                float barHeight = (height - 6) * buckets[i] / peak;
+                float left = i * slot + (slot - barWidth) / 2;
+                canvas.drawRoundRect(
+                        new RectF(left, height - 2 - barHeight, left + barWidth, height - 2),
+                        barWidth / 2, barWidth / 2, paint);
             }
         }
     }
