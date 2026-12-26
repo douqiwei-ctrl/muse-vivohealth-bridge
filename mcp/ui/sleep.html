@@ -43,11 +43,11 @@ let nextId=1;
 function send(msg){window.parent.postMessage(Object.assign({jsonrpc:"2.0"},msg),"*");}
 let lastH=0,lastW=0;
 function reportSize(){
-  const h=Math.ceil(document.documentElement.scrollHeight);
+  const r=document.getElementById("root");const h=Math.ceil((r?r.getBoundingClientRect().height:0)+12);
   const w=Math.ceil(document.documentElement.scrollWidth);
   if(h>0&&(h!==lastH||w!==lastW)){lastH=h;lastW=w;send({method:"ui/notifications/size-changed",params:{width:w,height:h}});}
 }
-if(window.ResizeObserver){new ResizeObserver(reportSize).observe(document.body);}
+if(window.ResizeObserver){new ResizeObserver(reportSize).observe(document.getElementById("root"));}
 window.addEventListener("load",reportSize);
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
 function hours(ms){return (typeof ms==="number"&&isFinite(ms))?(ms/3600000).toFixed(1):null;}

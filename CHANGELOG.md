@@ -1,5 +1,6 @@
 # Changelog
 
+- 修复卡片高度上报：量卡片真实高度而非 scrollHeight（iframe 初始高时缩不下来留白）。
 ## MCP v1.1.0 (2026-12-26)
 
 - MCPJam Inspector 真机测试通过：三工具可识别、深色睡眠卡正常
