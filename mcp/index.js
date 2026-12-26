@@ -1,10 +1,17 @@
 #!/usr/bin/env node
 
 import fs from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import os from "node:os";
 import path from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import {
+  registerAppResource,
+  registerAppTool,
+  RESOURCE_MIME_TYPE,
+} from "@modelcontextprotocol/ext-apps/server";
 
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 
@@ -118,54 +125,86 @@ async function loadBatches() {
   return { storePath, batches, error: null };
 }
 
-function textResult(text) {
-  return {
-    content: [{ type: "text", text }],
-  };
+function textResult(text, structuredContent) {
+  const result = { content: [{ type: "text", text }] };
+  if (structuredContent) result.structuredContent = structuredContent;
+  return result;
+}
+
+function unavailable(kind, message) {
+  return textResult(message, { kind, available: false, message });
 }
 
 const server = new McpServer({
   name: "muse-vivohealth-bridge",
-  version: "1.0.0",
+  version: "1.1.0",
 });
 
-server.tool(
+// MCP Apps UI cards (SEP-1865). Text results stay primary; hosts without
+// UI support simply ignore the ui:// resources and structuredContent.
+const UI_CARDS = [
+  ["Sleep Card", "ui://vivohealth/sleep.html", "sleep.html"],
+  ["Activity Card", "ui://vivohealth/activity.html", "activity.html"],
+  ["Vitals Card", "ui://vivohealth/vitals.html", "vitals.html"],
+];
+for (const [name, uri, file] of UI_CARDS) {
+  const html = readFileSync(
+    fileURLToPath(new URL(`./ui/${file}`, import.meta.url)),
+    "utf8"
+  );
+  registerAppResource(server, name, uri, { mimeType: RESOURCE_MIME_TYPE }, async () => ({
+    contents: [{ uri, mimeType: RESOURCE_MIME_TYPE, text: html }],
+  }));
+}
+
+registerAppTool(
+  server,
   "get_latest_sleep",
-  "获取最新一晚的睡眠记录，包含换算后的小时时长、本地时区入睡/醒来时间及睡眠评分。",
-  {},
+  {
+    description:
+      "获取最新一晚的睡眠记录，包含换算后的小时时长、本地时区入睡/醒来时间及睡眠评分。",
+    _meta: { ui: { resourceUri: "ui://vivohealth/sleep.html" } },
+  },
   async () => {
     const { batches, error } = await loadBatches();
     if (error) {
-      return textResult(`没有可用的睡眠数据（${error}）。`);
+      return unavailable("sleep", `没有可用的睡眠数据（${error}）。`);
     }
     if (batches.length === 0) {
-      return textResult("没有可用的睡眠数据（数据文件中尚无任何记录）。");
+      return unavailable("sleep", "没有可用的睡眠数据（数据文件中尚无任何记录）。");
     }
 
-    const latestSleepEntry = [...batches]
-      .reverse()
-      .find(
-        ({ data }) =>
-          data.sleep && typeof data.sleep === "object" && data.sleep.status === "PASS"
-      );
-
-    if (!latestSleepEntry) {
-      return textResult("没有可用的睡眠数据（同步记录中未包含 sleep 数据）。");
+    // Prefer a full-night record: cached_night_sleep (kept by the app when a
+    // nap overwrote the latest record) competes with sleep by sleep_end_ms.
+    let best = null;
+    for (const { data } of batches) {
+      for (const [field, cached] of [["sleep", false], ["cached_night_sleep", true]]) {
+        const candidate = data[field];
+        if (!candidate || typeof candidate !== "object" || candidate.status !== "PASS") continue;
+        const endMs = isFiniteNumber(candidate.sleep_end_ms) ? candidate.sleep_end_ms : -Infinity;
+        const fullNight =
+          (isFiniteNumber(candidate.night_sleep_duration_ms) &&
+            candidate.night_sleep_duration_ms >= 3 * 3600000) ||
+          (isFiniteNumber(candidate.total_duration_ms) &&
+            candidate.total_duration_ms >= 3 * 3600000);
+        const rank = fullNight ? 1 : 0;
+        if (
+          !best ||
+          rank > best.rank ||
+          (rank === best.rank &&
+            (endMs > best.endMs || (endMs === best.endMs && best.cached && !cached)))
+        ) {
+          best = { data, sleep: candidate, cached, endMs, rank };
+        }
+      }
     }
 
-    const { data } = latestSleepEntry;
-    const { sleep } = data;
+    if (!best) {
+      return unavailable("sleep", "没有可用的睡眠数据（同步记录中未包含 sleep 数据）。");
+    }
+
+    const { data, sleep, cached } = best;
     const tz = data.timezone;
-
-    if (sleep.status !== "PASS") {
-      const statusText =
-        typeof sleep.status === "string" && sleep.status.trim()
-          ? sleep.status.trim()
-          : "MISSING";
-      return textResult(
-        `没有可用的有效睡眠数据（最新睡眠记录状态为 ${statusText}，非 PASS，未返回数值）。`
-      );
-    }
 
     const sourceDay =
       typeof sleep.source_day === "string" && sleep.source_day.trim()
@@ -174,7 +213,7 @@ server.tool(
     const scoreText = isFiniteNumber(sleep.score) ? `${sleep.score} 分` : "未记录";
 
     const lines = [
-      `最新睡眠记录（归属日期：${sourceDay}）`,
+      `最新睡眠记录（归属日期：${sourceDay}${cached ? "，整夜缓存记录" : ""}）`,
       `- 睡眠评分：${scoreText}`,
       `- 入睡时间：${formatTimestamp(sleep.sleep_start_ms, tz)}`,
       `- 醒来时间：${formatTimestamp(sleep.sleep_end_ms, tz)}`,
@@ -186,21 +225,39 @@ server.tool(
       `- 数据同步时间：${formatTimestamp(data.sent_at, tz)}`,
     ];
 
-    return textResult(lines.join("\n"));
+    return textResult(lines.join("\n"), {
+      kind: "sleep",
+      available: true,
+      cached,
+      source_day: sourceDay,
+      sleep_start_text: formatTimestamp(sleep.sleep_start_ms, tz),
+      sleep_end_text: formatTimestamp(sleep.sleep_end_ms, tz),
+      sleep: {
+        total_duration_ms: sleep.total_duration_ms ?? null,
+        deep_sleep_duration_ms: sleep.deep_sleep_duration_ms ?? null,
+        light_sleep_duration_ms: sleep.light_sleep_duration_ms ?? null,
+        rem_sleep_duration_ms: sleep.rem_sleep_duration_ms ?? null,
+        awake_duration_ms: sleep.awake_duration_ms ?? null,
+        score: isFiniteNumber(sleep.score) ? sleep.score : null,
+      },
+    });
   }
 );
 
-server.tool(
+registerAppTool(
+  server,
   "get_today_activity",
-  "获取最新同步的今日活动数据（步数、距离、卡路里），并注明数据时间。",
-  {},
+  {
+    description: "获取最新同步的今日活动数据（步数、距离、卡路里），并注明数据时间。",
+    _meta: { ui: { resourceUri: "ui://vivohealth/activity.html" } },
+  },
   async () => {
     const { batches, error } = await loadBatches();
     if (error) {
-      return textResult(`没有可用的活动数据（${error}）。`);
+      return unavailable("activity", `没有可用的活动数据（${error}）。`);
     }
     if (batches.length === 0) {
-      return textResult("没有可用的活动数据（数据文件中尚无任何记录）。");
+      return unavailable("activity", "没有可用的活动数据（数据文件中尚无任何记录）。");
     }
 
     const latestActivityEntry = [...batches]
@@ -213,7 +270,8 @@ server.tool(
       );
 
     if (!latestActivityEntry) {
-      return textResult(
+      return unavailable(
+        "activity",
         "没有可用的活动数据（同步记录中未包含 today_activity 数据）。"
       );
     }
@@ -223,7 +281,8 @@ server.tool(
     const tz = data.timezone;
 
     if (typeof activity.status === "string" && activity.status !== "PASS") {
-      return textResult(
+      return unavailable(
+        "activity",
         `没有可用的有效活动数据（状态为 ${activity.status}，非 PASS，未返回数值）。`
       );
     }
@@ -233,7 +292,8 @@ server.tool(
     const hasCalories = isFiniteNumber(activity.calories_kcal);
 
     if (!hasSteps && !hasDistance && !hasCalories) {
-      return textResult(
+      return unavailable(
+        "activity",
         "没有可用的活动数据（today_activity 中步数、距离和卡路里均缺失）。"
       );
     }
@@ -254,21 +314,34 @@ server.tool(
       `- 数据时间：${formatTimestamp(data.sent_at, tz)}`,
     ];
 
-    return textResult(lines.join("\n"));
+    return textResult(lines.join("\n"), {
+      kind: "activity",
+      available: true,
+      data_time_text: formatTimestamp(data.sent_at, tz),
+      activity: {
+        steps: hasSteps ? activity.steps : null,
+        distance_m: hasDistance ? activity.distance_m : null,
+        calories_kcal: hasCalories ? activity.calories_kcal : null,
+      },
+    });
   }
 );
 
-server.tool(
+registerAppTool(
+  server,
   "get_latest_vitals",
-  "获取最新的心率、血氧和压力指标，注明各自测量时间，并对超过 24 小时的指标标注为过期。",
-  {},
+  {
+    description:
+      "获取最新的心率、血氧和压力指标，注明各自测量时间，并对超过 24 小时的指标标注为过期。",
+    _meta: { ui: { resourceUri: "ui://vivohealth/vitals.html" } },
+  },
   async () => {
     const { batches, error } = await loadBatches();
     if (error) {
-      return textResult(`没有可用的体征数据（${error}）。`);
+      return unavailable("vitals", `没有可用的体征数据（${error}）。`);
     }
     if (batches.length === 0) {
-      return textResult("没有可用的体征数据（数据文件中尚无任何记录）。");
+      return unavailable("vitals", "没有可用的体征数据（数据文件中尚无任何记录）。");
     }
 
     const metrics = [
@@ -279,6 +352,7 @@ server.tool(
 
     const nowMs = Date.now();
     const lines = ["最新体征数据"];
+    const structuredMetrics = [];
     let validCount = 0;
 
     for (const metric of metrics) {
@@ -318,6 +392,7 @@ server.tool(
 
       if (!bestCandidate) {
         lines.push(`- ${metric.label}：没有数据`);
+        structuredMetrics.push({ key: metric.key, label: metric.label, available: false });
         continue;
       }
 
@@ -345,15 +420,29 @@ server.tool(
       lines.push(
         `- ${metric.label}：${item.value} ${unit}（测量时间：${tsText}${tsNote}）${statusNote}`
       );
+      structuredMetrics.push({
+        key: metric.key,
+        label: metric.label,
+        available: true,
+        value: item.value,
+        unit,
+        time_text: tsText,
+        expired: isFiniteNumber(effectiveTs) && nowMs - effectiveTs > TWENTY_FOUR_HOURS_MS,
+      });
     }
 
     if (validCount === 0) {
-      return textResult(
+      return unavailable(
+        "vitals",
         "没有可用的体征数据（心率、血氧和压力均无有效测量记录）。"
       );
     }
 
-    return textResult(lines.join("\n"));
+    return textResult(lines.join("\n"), {
+      kind: "vitals",
+      available: true,
+      metrics: structuredMetrics,
+    });
   }
 );
 

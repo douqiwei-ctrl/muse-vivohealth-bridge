@@ -4,7 +4,11 @@
 
 ## 环境要求
 
-- Node.js >= 18.0.0
+- Node.js >= 20.0.0（MCP Apps 扩展 `@modelcontextprotocol/ext-apps` 1.x 的要求；MCP SDK 仍为 1.x、zod 仍为 3.x）
+
+## MCP Apps 界面卡片
+
+三个工具（`get_latest_sleep` / `get_today_activity` / `get_latest_vitals`）都带 MCP Apps（SEP-1865）界面：工具通过 `_meta.ui.resourceUri` 指向 `ui://vivohealth/*.html` 单文件卡片（仿 Apple 健康深色卡片，睡眠含分段比例条），并在结果里附 `structuredContent` 供卡片渲染。支持该扩展的宿主（如 Claude、ChatGPT、VS Code Copilot 等，据公开清单）会在对话里显示卡片；不支持的宿主只看到原来的文字结果，文字返回始终保留。
 
 ## 安装
 

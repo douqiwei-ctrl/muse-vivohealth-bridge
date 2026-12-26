@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>muse-vivohealth vitals</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,system-ui,"PingFang SC","Microsoft YaHei",sans-serif;background:transparent;color:#fff;padding:6px}
+.card{background:#1C1C1E;border-radius:20px;padding:18px 20px;max-width:420px}
+.head{font-weight:600;font-size:15px;margin-bottom:8px}
+.big{font-size:32px;font-weight:700;line-height:1.15}
+.big small{font-size:16px;font-weight:600;color:#98989F}
+.detail{color:#98989F;font-size:14px;line-height:1.55;margin-top:6px;white-space:pre-line}
+.bar{display:flex;height:12px;border-radius:6px;overflow:hidden;margin-top:14px;background:#2C2C2E}
+.bar div{height:100%}
+.legend{text-align:center;font-size:11px;color:#98989F;margin-top:6px}
+.empty{color:#98989F;font-size:14px;line-height:1.55;white-space:pre-line}
+</style>
+</head>
+<body>
+<div id="root"><div class="card"><div class="empty">加载中…</div></div></div>
+<script>
+
+function render(sc){
+  if(!sc.available){renderEmpty(sc.message);return;}
+  const h=(sc.metrics||[]).find(m=>m.key==="heart_rate");
+  const lines=(sc.metrics||[]).filter(m=>m.key!=="heart_rate").map(m=>
+    m.label+"："+(m.available?(m.value+" "+m.unit+"（"+esc(m.time_text)+"）"+(m.expired?" · 已过期":"")):"没有数据"));
+  if(h&&h.available)lines.unshift("测量于 "+esc(h.time_text)+(h.expired?" · 已过期":""));
+  document.getElementById("root").innerHTML='<div class="card"><div class="head" style="color:#FF375F">♥&nbsp; 心率</div>'
+    +'<div class="big">'+(h&&h.available?h.value:"—")+' <small>bpm</small></div>'
+    +'<div class="detail">'+lines.join("\n")+"</div></div>";
+}
+
+
+let nextId=1;
+function send(msg){window.parent.postMessage(Object.assign({jsonrpc:"2.0"},msg),"*");}
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+function hours(ms){return (typeof ms==="number"&&isFinite(ms))?(ms/3600000).toFixed(1):null;}
+function renderEmpty(text){document.getElementById("root").innerHTML='<div class="card"><div class="empty">'+esc(text||"暂无数据")+"</div></div>";}
+window.addEventListener("message",function(ev){
+  const m=ev.data; if(!m||m.jsonrpc!=="2.0")return;
+  if(m.id===1&&(m.result||m.error)){send({method:"ui/notifications/initialized",params:{}});return;}
+  if(m.method==="ui/notifications/tool-result"){
+    const p=m.params||{}; const sc=p.structuredContent;
+    if(sc&&sc.kind){render(sc);}
+    else{const t=(p.content||[]).find(c=>c.type==="text");renderEmpty(t?t.text:"暂无数据");}
+  }
+});
+send({id:1,method:"ui/initialize",params:{appInfo:{name:"muse-vivohealth-bridge",version:"1.1.0"},appCapabilities:{},protocolVersion:"2026-01-26"}});
+
+</script>
+</body>
+</html>

@@ -1,5 +1,19 @@
 # Changelog
 
+## MCP v1.1.0 (2026-12-26)
+
+- 三个工具都加 MCP Apps（SEP-1865）界面卡片：`_meta.ui.resourceUri`
+  指向 `ui://vivohealth/{sleep,activity,vitals}.html` 单文件 HTML
+  （`text/html;profile=mcp-app`，仿 Apple 健康深色卡片，睡眠含
+  深/浅/REM/清醒分段比例条），结果附 `structuredContent`；
+  文字返回原样保留，不支持 UI 的宿主自动退回文字。
+- 依赖：新增 `@modelcontextprotocol/ext-apps ^1.7.5`（1.x 线兼容
+  MCP SDK 1.x 与 zod 3，react 为可选 peer、不安装）；SDK 升到
+  `^1.29.0`、zod `^3.25.0`；Node 要求由 >=18 升到 >=20
+  （ext-apps 的 engines 要求）。
+- 睡眠工具优先整夜记录：`cached_night_sleep` 与 `sleep` 一起
+  按整夜（>=3 小时）优先、再按醒来时间选，午睡不再盖过整夜。
+
 ## App v0.3.0 (2026-12-22)
 
 - 整夜睡眠缓存：读到整夜记录（夜间睡眠 >= 3 小时）时存入本地；
