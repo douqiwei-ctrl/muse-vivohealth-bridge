@@ -6,7 +6,7 @@
 <title>muse-vivohealth vitals</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:-apple-system,system-ui,"PingFang SC","Microsoft YaHei",sans-serif;background:transparent;color:#fff;padding:6px}
+html{background:#000}body{font-family:-apple-system,system-ui,"PingFang SC","Microsoft YaHei",sans-serif;background:#000;color:#fff;padding:6px}
 .card{background:#1C1C1E;border-radius:20px;padding:18px 20px;max-width:420px}
 .head{font-weight:600;font-size:15px;margin-bottom:8px}
 .big{font-size:32px;font-weight:700;line-height:1.15}
@@ -36,6 +36,14 @@ function render(sc){
 
 let nextId=1;
 function send(msg){window.parent.postMessage(Object.assign({jsonrpc:"2.0"},msg),"*");}
+let lastH=0,lastW=0;
+function reportSize(){
+  const h=Math.ceil(document.documentElement.scrollHeight);
+  const w=Math.ceil(document.documentElement.scrollWidth);
+  if(h>0&&(h!==lastH||w!==lastW)){lastH=h;lastW=w;send({method:"ui/notifications/size-changed",params:{width:w,height:h}});}
+}
+if(window.ResizeObserver){new ResizeObserver(reportSize).observe(document.body);}
+window.addEventListener("load",reportSize);
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
 function hours(ms){return (typeof ms==="number"&&isFinite(ms))?(ms/3600000).toFixed(1):null;}
 function renderEmpty(text){document.getElementById("root").innerHTML='<div class="card"><div class="empty">'+esc(text||"暂无数据")+"</div></div>";}
@@ -45,9 +53,10 @@ window.addEventListener("message",function(ev){
   if(m.method==="ui/notifications/tool-result"){
     const p=m.params||{}; const sc=p.structuredContent;
     if(sc&&sc.kind){render(sc);}
-    else{const t=(p.content||[]).find(c=>c.type==="text");renderEmpty(t?t.text:"暂无数据");}
+    else{const t=(p.content||[]).find(c=>c.type==="text");renderEmpty(t?t.text:"暂无数据");}requestAnimationFrame(reportSize);
   }
 });
+reportSize();
 send({id:1,method:"ui/initialize",params:{appInfo:{name:"muse-vivohealth-bridge",version:"1.1.0"},appCapabilities:{},protocolVersion:"2026-01-26"}});
 
 </script>

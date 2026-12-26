@@ -2,6 +2,14 @@
 
 ## MCP v1.1.0 (2026-12-26)
 
+- MCPJam Inspector 真机测试通过：三工具可识别、深色睡眠卡正常
+  弹出（标题/时长/评分/分段比例条正常，无 CSP 报错）。
+- 修复真机发现的小瑕疵：卡片页 html/body 背景由透明改纯黑
+  （透明底在沙箱 iframe 里被宿主白底衬出），并按 MCP Apps
+  规范在内容尺寸变化时发 `ui/notifications/size-changed`
+  （ResizeObserver + 渲染后上报 width/height），宿主可据此
+  自适应 iframe 高度，减少卡片下方留白。
+
 - 三个工具都加 MCP Apps（SEP-1865）界面卡片：`_meta.ui.resourceUri`
   指向 `ui://vivohealth/{sleep,activity,vitals}.html` 单文件 HTML
   （`text/html;profile=mcp-app`，仿 Apple 健康深色卡片，睡眠含
