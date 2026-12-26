@@ -74,6 +74,7 @@ final class HealthReader {
         attachCachedNight(batch, sleep);
         batch.put("vitals", "GRANTED".equals(cap) ? readVitals() : JSONObject.NULL);
         batch.put("today_activity", readTodayActivity());
+        if ("GRANTED".equals(cap)) batch.put("diagnostics", readDiagnostics());
         return batch;
     }
 
@@ -110,6 +111,74 @@ final class HealthReader {
         } catch (Exception ignored) {
             // Cache is best-effort; a bad cache must not break the batch.
         }
+    }
+
+    /**
+     * Read-only probe for a possible heart-history interface: reports only
+     * provider shape — column names, row counts, MYSELF_DATA key names with
+     * value types/array lengths, and whether a few candidate paths answer.
+     * No health values are included.
+     */
+    private JSONObject readDiagnostics() {
+        JSONObject out = new JSONObject();
+        try {
+            out.put("sleep", probeUri(SLEEP_URI, false));
+            out.put("care", probeUri(CARE_URI, true));
+            JSONObject candidates = new JSONObject();
+            String[] paths = {
+                "content://com.vivo.health.provider/heart",
+                "content://com.vivo.health.provider/heart_rate",
+                "content://com.vivo.health.provider/health",
+                "content://com.vivo.health.provider.care/heart",
+                "content://com.vivo.health.provider.care/heartRate",
+            };
+            for (String p : paths) candidates.put(p, probeUri(Uri.parse(p), false));
+            out.put("candidates", candidates);
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    private JSONObject probeUri(Uri uri, boolean myselfKeys) {
+        JSONObject out = new JSONObject();
+        try (Cursor cursor = context.getContentResolver().query(uri, null, null, null, null)) {
+            if (cursor == null) {
+                out.put("status", "NO_CURSOR");
+                return out;
+            }
+            out.put("status", "PASS");
+            out.put("row_count", cursor.getCount());
+            JSONArray cols = new JSONArray();
+            for (String c : cursor.getColumnNames()) cols.put(c);
+            out.put("columns", cols);
+            if (myselfKeys && cursor.moveToFirst()) {
+                int idx = cursor.getColumnIndex("MYSELF_DATA");
+                String raw = idx >= 0 ? cursor.getString(idx) : null;
+                if (raw != null) {
+                    JSONObject detail = new JSONObject(raw);
+                    JSONArray keys = new JSONArray();
+                    java.util.Iterator<String> it = detail.keys();
+                    while (it.hasNext()) {
+                        String k = it.next();
+                        Object v = detail.get(k);
+                        JSONObject entry = new JSONObject();
+                        entry.put("key", k);
+                        entry.put("type", v == null ? "null" : v.getClass().getSimpleName());
+                        if (v instanceof JSONArray) entry.put("length", ((JSONArray) v).length());
+                        if (v instanceof JSONObject) entry.put("length", ((JSONObject) v).length());
+                        keys.put(entry);
+                    }
+                    out.put("myself_data_keys", keys);
+                }
+            }
+        } catch (Exception e) {
+            try {
+                out.put("status", "ERROR");
+                out.put("error", e.getClass().getSimpleName());
+            } catch (Exception ignored) {
+            }
+        }
+        return out;
     }
 
     private Map<String, String> firstRow(Uri uri) throws Exception {

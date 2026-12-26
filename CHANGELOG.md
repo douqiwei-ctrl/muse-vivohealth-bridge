@@ -1,5 +1,15 @@
 # Changelog
 
+## App v0.3.1 (2026-12-26)
+
+- App 改名为纯英文 "Muse Health Bridge"（包名不变）。
+- 心率历史曲线探针：公开资料与已知 provider 形状里只有最新
+  心率单值（care/healthCare 的 MYSELF_DATA），未找到可信的历史
+  序列接口。批次新增可选 `diagnostics` 字段，只报 provider
+  形状（列名、行数、MYSELF_DATA 键名与值类型/数组长度、几个
+  候选路径是否应答），不含任何健康数值；真机一批即可判断
+  历史序列藏在哪里。现有字段与权限不变。
+
 - 修复卡片高度上报：量卡片真实高度而非 scrollHeight（iframe 初始高时缩不下来留白）。
 ## MCP v1.1.0 (2026-12-26)
 

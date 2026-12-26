@@ -71,7 +71,7 @@ public class MainActivity extends Activity {
 
         TextView title = text("健康", 34, "#FFFFFF", true);
         root.addView(title);
-        TextView subtitle = text("Muse 健康桥 · 每小时自动同步", 14, SECONDARY, false);
+        TextView subtitle = text("Muse Health Bridge · 每小时自动同步", 14, SECONDARY, false);
         root.addView(subtitle);
         permissionView = text("", 13, SECONDARY, false);
         LinearLayout.LayoutParams permParams = margins();
