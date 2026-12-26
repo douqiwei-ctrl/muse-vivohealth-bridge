@@ -11,6 +11,7 @@ public class BootReceiver extends BroadcastReceiver {
         if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) {
             SyncJobService.schedule(context);
             SyncAlarm.schedule(context);
+            HeartSampleAlarm.schedule(context);
         }
     }
 }

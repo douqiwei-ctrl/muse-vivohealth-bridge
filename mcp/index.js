@@ -332,7 +332,7 @@ registerAppTool(
   "get_latest_vitals",
   {
     description:
-      "获取最新的心率、血氧和压力指标，注明各自测量时间，并对超过 24 小时的指标标注为过期。",
+      "获取最新的心率、血氧和压力指标，注明各自测量时间，并对超过 24 小时的指标标注为过期；批次带 heart_history 时附近 24 小时心率曲线摘要（采样点数、最低/最高/平均）。",
     _meta: { ui: { resourceUri: "ui://vivohealth/vitals.html" } },
   },
   async () => {
@@ -431,7 +431,43 @@ registerAppTool(
       });
     }
 
-    if (validCount === 0) {
+    // Heart-rate curve: batches may carry "heart_history"
+    // ([{ts_ms, bpm}], last 24 h of 15-minute samples). Merge across
+    // batches, dedupe by timestamp, summarise the last 24 hours.
+    const curveByTs = new Map();
+    for (const entry of batches) {
+      const history = entry.data.heart_history;
+      if (!Array.isArray(history)) continue;
+      for (const point of history) {
+        if (!point || typeof point !== "object") continue;
+        if (!isFiniteNumber(point.ts_ms) || !isFiniteNumber(point.bpm)) continue;
+        if (point.ts_ms <= 0 || point.bpm <= 0) continue;
+        curveByTs.set(point.ts_ms, point.bpm);
+      }
+    }
+    const curvePoints = [...curveByTs.entries()]
+      .filter(([ts]) => ts >= nowMs - TWENTY_FOUR_HOURS_MS)
+      .sort((a, b) => a[0] - b[0]);
+    let heartCurve = null;
+    if (curvePoints.length > 0) {
+      const values = curvePoints.map(([, bpm]) => bpm);
+      const avg = values.reduce((sum, v) => sum + v, 0) / values.length;
+      heartCurve = {
+        count: curvePoints.length,
+        min_bpm: Math.min(...values),
+        max_bpm: Math.max(...values),
+        avg_bpm: Math.round(avg * 10) / 10,
+        from_ts_ms: curvePoints[0][0],
+        to_ts_ms: curvePoints[curvePoints.length - 1][0],
+      };
+      lines.push(
+        `- 心率曲线（近 24 小时，${heartCurve.count} 个采样点）：` +
+          `最低 ${heartCurve.min_bpm}、最高 ${heartCurve.max_bpm}、` +
+          `平均 ${heartCurve.avg_bpm} bpm`
+      );
+    }
+
+    if (validCount === 0 && !heartCurve) {
       return unavailable(
         "vitals",
         "没有可用的体征数据（心率、血氧和压力均无有效测量记录）。"
@@ -442,6 +478,7 @@ registerAppTool(
       kind: "vitals",
       available: true,
       metrics: structuredMetrics,
+      heart_curve_24h: heartCurve,
     });
   }
 );

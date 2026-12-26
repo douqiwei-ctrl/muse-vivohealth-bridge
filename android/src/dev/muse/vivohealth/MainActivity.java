@@ -63,6 +63,7 @@ public class MainActivity extends Activity {
         settings = new SettingsStore(this);
         SyncJobService.schedule(this);
         SyncAlarm.schedule(this);
+        HeartSampleAlarm.schedule(this);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
