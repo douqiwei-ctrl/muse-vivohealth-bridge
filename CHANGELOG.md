@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased (2026-12-27)
+
+- 新增兼容矩阵 COMPATIBILITY.md（已验证组合 + 待验证模板）与
+  GitHub issue 模板 `.github/ISSUE_TEMPLATE/compatibility.yml`
+  收集机型反馈，明确提醒勿贴个人信息/健康数据。
+- 新增 RELEASE-NOTES-v0.3.2.md 发布说明草稿（功能/安装/ADB
+  授权/已知限制）；自动化通道无创建 Release/上传资产工具，
+  待维护者网页发布并上传 APK。
+- README 更新当前状态（更名 Muse Health Bridge、MCP 卡片、
+  心率采样曲线）并链接兼容矩阵。
+
 ## App v0.3.2 (2026-12-26)
 
 - 心率曲线退路方案：探针确认 vivo健康 provider 无心率历史

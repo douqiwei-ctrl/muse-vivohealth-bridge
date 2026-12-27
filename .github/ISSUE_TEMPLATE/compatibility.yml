@@ -1,0 +1,89 @@
+name: Compatibility report
+description: 报告你的 vivo 手机 + 手表组合是否可用（兼容矩阵反馈）
+title: "[compat] 手机型号 + 手表型号"
+labels: ["compatibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！请只填设备与功能状态。
+        **不要贴个人信息**（姓名/手机号/邮箱/账号/序列号/IMEI/住址）、
+        **不要贴健康数据原文**（具体数值、批次 JSON）、
+        不要贴中转地址和任何令牌；截图请先打码。
+  - type: input
+    id: phone
+    attributes:
+      label: 手机型号
+      placeholder: 例如 vivo X100s / iQOO 13
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: 系统版本
+      placeholder: 例如 OriginOS 7 / Android 17
+    validations:
+      required: true
+  - type: input
+    id: vivo_health_version
+    attributes:
+      label: vivo健康版本
+      placeholder: 设置或应用信息里查看；不知道可填「未记录」
+  - type: input
+    id: watch
+    attributes:
+      label: 手表型号
+      placeholder: 例如 vivo Watch GT（一代）
+    validations:
+      required: true
+  - type: input
+    id: app_version
+    attributes:
+      label: Muse Health Bridge 版本
+      placeholder: 例如 v0.3.2
+  - type: dropdown
+    id: adb_grant
+    attributes:
+      label: ADB 授权结果
+      options:
+        - 成功（显示 GRANTED）
+        - 失败（仍 NOT_GRANTED）
+        - 未尝试
+    validations:
+      required: true
+  - type: dropdown
+    id: sleep
+    attributes:
+      label: 睡眠读取
+      options:
+        - 能读到（分段+评分）
+        - 能读到但不完整
+        - 读不到
+        - 未测
+    validations:
+      required: true
+  - type: dropdown
+    id: heart
+    attributes:
+      label: 心率读取
+      options:
+        - 能读到最新值
+        - 读不到
+        - 未测
+    validations:
+      required: true
+  - type: dropdown
+    id: steps
+    attributes:
+      label: 步数读取
+      options:
+        - 能读到
+        - 读不到
+        - 未测
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: 其他说明
+      description: 只写现象，不要贴健康数值、批次 JSON、令牌或个人信息。
