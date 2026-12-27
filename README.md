@@ -2,13 +2,16 @@
 
 把 vivo 手表的睡眠、心率、步数数据同步到你自己的服务器 / AI 助手。
 
-当前状态（2026-12-27）：App 已更名 **Muse Health Bridge**，最新
-v0.3.2；每小时自动同步、整夜睡眠缓存、15 分钟心率采样攒全天曲线
+当前状态（2026-12-28）：App 已更名 **Muse Health Bridge**，最新
+已装 v0.3.2（v0.3.3 运动记录待批量发布）；每小时自动同步、整夜睡眠缓存、15 分钟心率采样攒全天曲线
 均已真机验证；MCP 服务器三工具带 MCP Apps 界面卡片，已在
 MCPJam Inspector 实测。机型兼容情况见
 [COMPATIBILITY.md](COMPATIBILITY.md)，欢迎用 issue 模板反馈你的
 机型组合（勿贴个人信息与健康数据）。v0.3.2 发布说明草稿见
 [RELEASE-NOTES-v0.3.2.md](RELEASE-NOTES-v0.3.2.md)。
+其他品牌（小米/华为/三星）路线调研见
+[docs/OTHER-BRANDS.md](docs/OTHER-BRANDS.md)，路线图见
+[ROADMAP.md](ROADMAP.md)。
 
 国内版 vivo健康不写入 Google Health Connect，官方 Health Kit 也不对个人开发者开放。这个项目走手机本地路线：一个只读的 Android 小 App 读取 vivo健康在手机本地的私有接口，经你自己的 Cloudflare Worker 中转，把数据送到你手里。全程不解绑、不重置、不刷手表。
 
@@ -32,6 +35,7 @@ vivo 手表 ──蓝牙──> vivo健康（手机）
 - 昨晚睡眠：入睡/醒来时间、总时长、深睡/浅睡/REM/清醒分段、睡眠评分
 - 最新体征：心率、血氧、压力（取决于手表是否开启对应监测）
 - 今日活动：步数、距离、卡路里
+- 最新运动记录（v0.3.3 起，原始类型/数值码，语义未公开不标注）
 
 已验证环境：vivo X100s（OriginOS 7 / Android 17）+ vivo Watch GT 一代。其他机型未验证，接口是 vivo 私有接口，厂商随时可能改动。兼容矩阵与反馈方式见 [COMPATIBILITY.md](COMPATIBILITY.md)。
 

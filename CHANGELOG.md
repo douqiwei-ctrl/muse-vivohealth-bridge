@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased (2026-12-28)
+
+- MCP 心率卡片画近 24 小时曲线：`get_latest_vitals` 的
+  `heart_curve_24h` 新增 `points` 数组，vitals 卡片用纯
+  SVG 折线渲染（无外部依赖）；无数据不画、只有 1 个点时
+  文字提示。合成数据 stdio 自测通过。
+- 新增 docs/OTHER-BRANDS.md：小米/华为/三星层 2 路线调研
+  （Health Connect 优先、华为证据冲突、均需真机验证）。
+- App v0.3.3（未发布，等批量版本一起装）：批次新增可选
+  `latest_exercise`，读 MYSELF_DATA 的 exercise* 字段
+  （探针确认键名）；类型/数值/单位码语义未公开，原始码
+  直传不标注含义，过期（>24 小时）标注不隐藏，读不到
+  明确 NO_DATA。无新增权限，包名/签名不变。
+
 ## Unreleased (2026-12-27)
 
 - 新增兼容矩阵 COMPATIBILITY.md（已验证组合 + 待验证模板）与

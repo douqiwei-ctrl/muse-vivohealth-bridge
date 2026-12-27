@@ -74,6 +74,10 @@ final class HealthReader {
         attachCachedNight(batch, sleep);
         JSONObject vitals = "GRANTED".equals(cap) ? readVitals() : null;
         batch.put("vitals", vitals == null ? JSONObject.NULL : vitals);
+        if ("GRANTED".equals(cap)) {
+            JSONObject exercise = readLatestExercise();
+            if (exercise != null) batch.put("latest_exercise", exercise);
+        }
         batch.put("today_activity", readTodayActivity());
         attachHeartHistory(batch, vitals);
         return batch;
@@ -231,6 +235,51 @@ final class HealthReader {
             out.put("source_ts_ms", JSONObject.NULL);
         }
         return out;
+    }
+
+
+    /**
+     * Latest exercise record from MYSELF_DATA exercise* fields (probe-
+     * confirmed keys). Semantics of type/value/unit codes are not
+     * documented, so raw codes pass through unlabelled; nothing is
+     * guessed. PASS needs a positive source timestamp plus a positive
+     * value or cost time; older than 24 h is flagged expired, not hidden.
+     */
+    private JSONObject readLatestExercise() {
+        try {
+            Map<String, String> row = firstRow(CARE_URI);
+            if (row == null || row.get("MYSELF_DATA") == null) return statusOnly("NO_DATA");
+            JSONObject d = new JSONObject(row.get("MYSELF_DATA"));
+            JSONObject out = new JSONObject();
+            long ts = d.optLong("exerciseTimeStamp", 0);
+            double value = d.optDouble("exerciseValue", 0);
+            long cost = d.optLong("exerciseCostTime", 0);
+            boolean pass = ts > 0 && (value > 0 || cost > 0);
+            out.put("status", pass ? "PASS" : "NO_DATA");
+            out.put("source_ts_ms", ts > 0 ? ts : JSONObject.NULL);
+            out.put("expired", ts > 0
+                    && System.currentTimeMillis() - ts > 24L * 3600000L);
+            putRawNumber(out, "type_code", d, "exerciseType");
+            putRawNumber(out, "value", d, "exerciseValue");
+            putRawNumber(out, "calorie", d, "exerciseCalorie");
+            putRawNumber(out, "cost_time", d, "exerciseCostTime");
+            putRawNumber(out, "cycle_num", d, "exerciseCycleNum");
+            putRawNumber(out, "main_unit_code", d, "sportRecordMainUnit");
+            return out;
+        } catch (Exception e) {
+            return errorOnly(e);
+        }
+    }
+
+    /** Raw provider number or null; absent/invalid stays null, never 0-filled. */
+    private void putRawNumber(JSONObject out, String field, JSONObject detail, String key)
+            throws Exception {
+        Object v = detail.opt(key);
+        if (v instanceof Number && Double.isFinite(((Number) v).doubleValue())) {
+            out.put(field, v);
+        } else {
+            out.put(field, JSONObject.NULL);
+        }
     }
 
     /**

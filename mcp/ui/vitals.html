@@ -15,7 +15,7 @@ html{background:#000}body{font-family:-apple-system,system-ui,"PingFang SC","Mic
 .bar{display:flex;height:12px;border-radius:6px;overflow:hidden;margin-top:14px;background:#2C2C2E}
 .bar div{height:100%}
 .legend{text-align:center;font-size:11px;color:#98989F;margin-top:6px}
-.empty{color:#98989F;font-size:14px;line-height:1.55;white-space:pre-line}
+.curve{margin-top:14px}.curve svg{display:block;width:100%;height:90px}.curve .axis{display:flex;justify-content:space-between;color:#98989F;font-size:11px;margin-top:4px}.empty{color:#98989F;font-size:14px;line-height:1.55;white-space:pre-line}
 </style>
 </head>
 <body>
@@ -30,9 +30,24 @@ function render(sc){
   if(h&&h.available)lines.unshift("测量于 "+esc(h.time_text)+(h.expired?" · 已过期":""));
   document.getElementById("root").innerHTML='<div class="card"><div class="head" style="color:#FF375F">♥&nbsp; 心率</div>'
     +'<div class="big">'+(h&&h.available?h.value:"—")+' <small>bpm</small></div>'
-    +'<div class="detail">'+lines.join("\n")+"</div></div>";
+    +'<div class="detail">'+lines.join("\n")+"</div>"+curveHtml(sc)+"</div>";
 }
 
+
+function curveHtml(sc){
+  const c=sc.heart_curve_24h; const pts=(c&&Array.isArray(c.points))?c.points.filter(p=>isFinite(p.ts_ms)&&isFinite(p.bpm)):[];
+  if(pts.length<2)return pts.length===1?'<div class="detail">心率曲线：只有 1 个采样点，攒多些再画</div>':"";
+  const W=360,H=90,P=6; const t0=pts[0].ts_ms,t1=pts[pts.length-1].ts_ms;
+  let lo=Math.min(...pts.map(p=>p.bpm)),hi=Math.max(...pts.map(p=>p.bpm));
+  if(hi-lo<10){hi+=5;lo-=5;}
+  const xy=pts.map(p=>[P+(t1>t0?(p.ts_ms-t0)/(t1-t0):0.5)*(W-2*P),H-P-(p.bpm-lo)/(hi-lo)*(H-2*P)]);
+  const line=xy.map(q=>q[0].toFixed(1)+","+q[1].toFixed(1)).join(" ");
+  const dots=xy.map(q=>'<circle cx="'+q[0].toFixed(1)+'" cy="'+q[1].toFixed(1)+'" r="2.2" fill="#FF375F"/>').join("");
+  const fmt=ts=>new Date(ts).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+  return '<div class="curve"><svg viewBox="0 0 '+W+" "+H+'" preserveAspectRatio="none" role="img" aria-label="近24小时心率曲线">'
+    +'<polyline points="'+line+'" fill="none" stroke="#FF375F" stroke-width="2" stroke-linejoin="round"/>'+dots+"</svg>"
+    +'<div class="axis"><span>'+esc(fmt(t0))+"</span><span>近24h · "+pts.length+" 点 · "+c.min_bpm+"–"+c.max_bpm+" bpm</span><span>"+esc(fmt(t1))+"</span></div></div>";
+}
 
 let nextId=1;
 function send(msg){window.parent.postMessage(Object.assign({jsonrpc:"2.0"},msg),"*");}

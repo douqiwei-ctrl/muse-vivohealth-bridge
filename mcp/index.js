@@ -459,6 +459,7 @@ registerAppTool(
         avg_bpm: Math.round(avg * 10) / 10,
         from_ts_ms: curvePoints[0][0],
         to_ts_ms: curvePoints[curvePoints.length - 1][0],
+        points: curvePoints.map(([ts_ms, bpm]) => ({ ts_ms, bpm })),
       };
       lines.push(
         `- 心率曲线（近 24 小时，${heartCurve.count} 个采样点）：` +
